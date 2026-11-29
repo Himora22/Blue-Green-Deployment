@@ -4,6 +4,4 @@ Cluster/terraform.tfstate
 Cluster/terraform.tfstate.backup
 Cluster/plan_output.txt
 .vscode/
-target?
-.vscode/
 target/
