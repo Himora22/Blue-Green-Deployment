@@ -19,6 +19,7 @@ pipeline {
         SCANNER_HOME = tool 'sonar-scanner'
         CLUSTER_NAME = 'devopsshack-cluster'
         CLUSTER_ENDPOINT = 'https://933A3D64C112A76C8C50ABD1B5B33D72.gr7.eu-west-2.eks.amazonaws.com'
+        TMPDIR = "${WORKSPACE}/tmp"
     }
 
     stages {
@@ -73,6 +74,7 @@ pipeline {
 
         stage('Trivy FS Scan') {
             steps {
+                sh "mkdir -p ${TMPDIR}"
                 sh "trivy fs --format table -o fs.html ."
             }
         }
@@ -89,6 +91,7 @@ pipeline {
 
         stage('Trivy Image Scan') {
             steps {
+                sh "mkdir -p ${TMPDIR}"
                 sh "trivy image --format table -o image.html ${IMAGE_NAME}:${TAG}"
             }
         }
