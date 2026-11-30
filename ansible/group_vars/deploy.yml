@@ -1,0 +1,46 @@
+---
+# Deploys the bankapp to whichever color (blue/green) this play is limited
+# to, using the config pulled from group_vars/<color>.yml. Run as:
+#
+#   ansible-playbook -i inventory/hosts.ini deploy.yml --limit blue -e switch_traffic=false
+#   ansible-playbook -i inventory/hosts.ini deploy.yml --limit green -e switch_traffic=true
+#
+# This replaces the separate "Deploy MySQL", "Deploy SVC-APP",
+# "Deploy to Kubernetes", and "Switch Traffic" shell stages that used to
+# run raw kubectl commands directly from the Jenkinsfile.
+
+- name: Deploy bankapp to the target Blue/Green environment
+  hosts: "{{ target_env | default('blue') }}"
+  gather_facts: false
+
+  tasks:
+    - name: Apply the shared MySQL deployment and service
+      command: "kubectl apply -f mysql-ds.yml -n {{ kube_namespace }}"
+      args:
+        chdir: "{{ playbook_dir }}/.."
+
+    - name: Ensure the bankapp-service LoadBalancer exists
+      command: "kubectl apply -f bankapp-service.yml -n {{ kube_namespace }}"
+      args:
+        chdir: "{{ playbook_dir }}/.."
+
+    - name: "Deploy the {{ version_label }} application version"
+      command: "kubectl apply -f {{ deploy_file }} -n {{ kube_namespace }}"
+      args:
+        chdir: "{{ playbook_dir }}/.."
+
+    - name: "Switch live traffic to {{ version_label }}"
+      when: switch_traffic | default(false) | bool
+      command: >
+        kubectl patch service bankapp-service
+        -p "{\"spec\": {\"selector\": {\"app\": \"bankapp\", \"version\": \"{{ version_label }}\"}}}"
+        -n {{ kube_namespace }}
+
+    - name: "Confirm {{ version_label }} pods are running"
+      command: "kubectl get pods -l version={{ version_label }} -n {{ kube_namespace }}"
+      register: pods_out
+      changed_when: false
+
+    - name: Show pod status
+      debug:
+        var: pods_out.stdout_lines

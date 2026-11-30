@@ -106,60 +106,16 @@ pipeline {
             }
         }
 
-        stage('Deploy MySQL Deployment and Service') {
+        stage('Ansible Deploy (Blue/Green)') {
             steps {
                 script {
                     withKubeConfig(caCertificate: '', clusterName: "${CLUSTER_NAME}", contextName: '', credentialsId: 'k8-token', namespace: "${KUBE_NAMESPACE}", restrictKubeConfigAccess: false, serverUrl: "${CLUSTER_ENDPOINT}") {
-                        sh "kubectl apply -f mysql-ds.yml -n ${KUBE_NAMESPACE}"
-                    }
-                }
-            }
-        }
-
-        stage('Deploy SVC-APP') {
-            steps {
-                script {
-                    withKubeConfig(caCertificate: '', clusterName: "${CLUSTER_NAME}", contextName: '', credentialsId: 'k8-token', namespace: "${KUBE_NAMESPACE}", restrictKubeConfigAccess: false, serverUrl: "${CLUSTER_ENDPOINT}") {
-                        sh """ if ! kubectl get svc bankapp-service -n ${KUBE_NAMESPACE}; then
-                                kubectl apply -f bankapp-service.yml -n ${KUBE_NAMESPACE}
-                              fi
+                        sh """
+                            ansible-playbook -i ansible/inventory/hosts.ini ansible/deploy.yml \
+                              --limit ${params.DEPLOY_ENV} \
+                              -e switch_traffic=${params.SWITCH_TRAFFIC}
                         """
-                   }
-                }
-            }
-        }
-
-        stage('Deploy to Kubernetes') {
-            steps {
-                script {
-                    def deploymentFile = ""
-                    if (params.DEPLOY_ENV == 'blue') {
-                        deploymentFile = 'app-deployment-blue.yml'
-                    } else {
-                        deploymentFile = 'app-deployment-green.yml'
                     }
-
-                    withKubeConfig(caCertificate: '', clusterName: "${CLUSTER_NAME}", contextName: '', credentialsId: 'k8-token', namespace: "${KUBE_NAMESPACE}", restrictKubeConfigAccess: false, serverUrl: "${CLUSTER_ENDPOINT}") {
-                        sh "kubectl apply -f ${deploymentFile} -n ${KUBE_NAMESPACE}"
-                    }
-                }
-            }
-        }
-
-        stage('Switch Traffic Between Blue & Green Environment') {
-            when {
-                expression { return params.SWITCH_TRAFFIC }
-            }
-            steps {
-                script {
-                    def newEnv = params.DEPLOY_ENV
-
-                    withKubeConfig(caCertificate: '', clusterName: "${CLUSTER_NAME}", contextName: '', credentialsId: 'k8-token', namespace: "${KUBE_NAMESPACE}", restrictKubeConfigAccess: false, serverUrl: "${CLUSTER_ENDPOINT}") {
-                        sh '''
-                            kubectl patch service bankapp-service -p "{\\"spec\\": {\\"selector\\": {\\"app\\": \\"bankapp\\", \\"version\\": \\"''' + newEnv + '''\\"}}}" -n ${KUBE_NAMESPACE}
-                        '''
-                    }
-                    echo "Traffic has been switched to the ${newEnv} environment."
                 }
             }
         }

@@ -1,0 +1,6 @@
+---
+# Environment-specific configuration for the Green deployment.
+version_label: green
+docker_tag: green
+deploy_file: app-deployment-green.yml
+kube_namespace: webapps

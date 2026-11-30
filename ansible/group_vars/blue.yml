@@ -1,0 +1,6 @@
+---
+# Environment-specific configuration for the Blue deployment.
+version_label: blue
+docker_tag: blue
+deploy_file: app-deployment-blue.yml
+kube_namespace: webapps
